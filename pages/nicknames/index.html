@@ -12,7 +12,7 @@
     <div>
       <p class="eyebrow">永劫无间 · 资料管理</p>
       <h1>昵称与角色</h1>
-      <p class="muted">把常用昵称固定到角色唯一标识（角色ID），指令和自然语言查询都会优先用它。</p>
+      <p class="muted">把常用昵称固定到角色唯一标识（角色ID），查询时会优先用它。</p>
     </div>
     <span id="save-state" class="badge">正在连接</span>
   </header>
@@ -20,11 +20,11 @@
 
   <section class="help">
     <strong>为什么需要这一步</strong>
-    <p>昵称可以重复、可以被改名，角色ID是小黑盒给每个角色的唯一标识。<b>一个角色可以登记多个昵称</b>（曾用名、别名、带符号的写法都行），登记后无论你说“战绩查询 张三”还是对机器人说“查一下张三的战绩”，都会直接定位到同一个角色，不会再走模糊搜索或触发账号绑定。</p>
+    <p>昵称可以重复、可以被改名，角色ID是小黑盒给每个角色的唯一标识。<b>一个角色可以登记多个昵称</b>（曾用名、别名、带符号的写法都行），登记后查询该昵称都会直接定位到同一个角色，不会再走模糊搜索或触发账号绑定。</p>
     <p class="muted">角色ID 由系统解析后<b>只读展示</b>，不能手改；要换人就删除该行重新解析。解析走免登录通道，不需要登录。昵称也可以直接在该行里手动补，不必再解析一次。</p>
   </section>
 
-  <section class="toolbar" aria-label="解析工具">
+  <section class="toolbar" aria-label="解析与筛选工具">
     <label class="grow">玩家昵称
       <input id="resolve-nickname" type="text" maxlength="80" placeholder="输入精确的玩家昵称" aria-label="要解析的玩家昵称">
     </label>
@@ -32,12 +32,15 @@
       <button id="resolve" disabled>解析并添加昵称</button>
     </div>
   </section>
+  <section class="toolbar" aria-label="表格过滤">
+    <input id="search" class="grow" type="search" aria-label="搜索已登记的昵称、角色名或角色ID" placeholder="过滤已登记的昵称、接口角色名或角色ID">
+  </section>
   <div id="candidates" class="panel" hidden>
     <h2>匹配到多个玩家</h2>
     <p class="muted">请选择你要登记的那一个（按角色ID 精确登记，避免同名混淆）。</p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>昵称</th><th>角色ID</th><th>服务器</th><th class="remove-column">操作</th></tr></thead>
+        <thead><tr><th>昵称</th><th>境界</th><th>总积分</th><th>场次</th><th>角色ID</th><th>服务器</th><th class="remove-column">操作</th></tr></thead>
         <tbody id="candidate-rows"></tbody>
       </table>
     </div>

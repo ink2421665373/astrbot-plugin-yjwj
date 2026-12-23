@@ -250,15 +250,35 @@ class XiaoheiheLoginClient:
         # device_id 的策略由调用方决定（见 main 的 device_id_mode）：
         # 传空字符串 = 本次请求不带 device_id 参数
         self.device_id = device_id
+        self._session: aiohttp.ClientSession | None = None
         self._headers = {
             "Accept": "application/json",
             "Referer": "https://www.xiaoheihe.cn/",
             "User-Agent": _DEFAULT_UA,
         }
 
+    def _get_session(self) -> aiohttp.ClientSession:
+        if self._session is None or self._session.closed:
+            jar = aiohttp.CookieJar(unsafe=True)
+            timeout = aiohttp.ClientTimeout(total=20)
+            self._session = aiohttp.ClientSession(cookie_jar=jar, timeout=timeout)
+        return self._session
+
+    async def close(self) -> None:
+        session = self._session
+        self._session = None
+        if session is not None and not session.closed:
+            await session.close()
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc_info):
+        await self.close()
+
     async def qr_image(self, qr_session: QRSession) -> bytes:
-        """小黑盒给的是二维码内容，本地渲染成 PNG。"""
-        return generate_qr_png(qr_session.qr_content)
+        """小黑盒给的是二维码内容，本地放到工作线程渲染成 PNG。"""
+        return await asyncio.to_thread(generate_qr_png, qr_session.qr_content)
 
     async def request_qr(self) -> QRSession:
         """请求登录二维码"""
@@ -269,12 +289,10 @@ class XiaoheiheLoginClient:
         )
         url = f"{API_BASE_URL}/account/get_qrcode_url/"
 
-        jar = aiohttp.CookieJar(unsafe=True)
-        timeout = aiohttp.ClientTimeout(total=20)
-        async with aiohttp.ClientSession(cookie_jar=jar, timeout=timeout) as session:
-            async with session.get(url, params=params, headers=self._headers) as resp:
-                resp.raise_for_status()
-                payload = await resp.json()
+        session = self._get_session()
+        async with session.get(url, params=params, headers=self._headers) as resp:
+            resp.raise_for_status()
+            payload = await resp.json()
 
         if not isinstance(payload, dict):
             raise ValueError("二维码响应格式无效")
@@ -290,18 +308,15 @@ class XiaoheiheLoginClient:
         )
         url = f"{API_BASE_URL}/account/qr_state/"
 
-        jar = aiohttp.CookieJar(unsafe=True)
-        timeout = aiohttp.ClientTimeout(total=20)
         cookies: dict[str, str] = {}
+        session = self._get_session()
+        async with session.get(url, params=params, headers=self._headers) as resp:
+            resp.raise_for_status()
+            payload = await resp.json()
 
-        async with aiohttp.ClientSession(cookie_jar=jar, timeout=timeout) as session:
-            async with session.get(url, params=params, headers=self._headers) as resp:
-                resp.raise_for_status()
-                payload = await resp.json()
-
-            # 登录成功后 Set-Cookie 会携带认证 cookie
-            for cookie in session.cookie_jar:
-                cookies[str(cookie.key)] = str(cookie.value)
+        # 登录成功后 Set-Cookie 会携带认证 cookie
+        for cookie in session.cookie_jar:
+            cookies[str(cookie.key)] = str(cookie.value)
 
         if not isinstance(payload, dict):
             raise ValueError("登录状态响应格式无效")
@@ -342,10 +357,29 @@ class WechatLoginClient:
     def __init__(self, device_id: str = ""):
         # 同 XiaoheiheLoginClient：策略由调用方决定
         self.device_id = device_id
+        self._session: aiohttp.ClientSession | None = None
         self._headers = {
             "User-Agent": _DEFAULT_UA,
             "Referer": "https://open.weixin.qq.com/",
         }
+
+    def _get_session(self) -> aiohttp.ClientSession:
+        if self._session is None or self._session.closed:
+            timeout = aiohttp.ClientTimeout(total=30)
+            self._session = aiohttp.ClientSession(timeout=timeout)
+        return self._session
+
+    async def close(self) -> None:
+        session = self._session
+        self._session = None
+        if session is not None and not session.closed:
+            await session.close()
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc_info):
+        await self.close()
 
     def _redirect_uri(self) -> str:
         return f"{self.LOGIN_REDIRECT}?redirect_url={quote(self.CALLBACK_URL, safe='')}"
@@ -359,15 +393,15 @@ class WechatLoginClient:
             "scope": "snsapi_login",
             "state": "xiaoheihe",
         }
-        timeout = aiohttp.ClientTimeout(total=25)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.get(
-                "https://open.weixin.qq.com/connect/qrconnect",
-                params=params,
-                headers=self._headers,
-            ) as resp:
-                resp.raise_for_status()
-                html = await resp.text()
+        session = self._get_session()
+        async with session.get(
+            "https://open.weixin.qq.com/connect/qrconnect",
+            params=params,
+            headers=self._headers,
+            timeout=aiohttp.ClientTimeout(total=25),
+        ) as resp:
+            resp.raise_for_status()
+            html = await resp.text()
 
         match = self._UUID_RE.search(html)
         if match is None:
@@ -382,11 +416,14 @@ class WechatLoginClient:
 
     async def qr_image(self, qr_session: QRSession) -> bytes:
         """微信直接提供二维码图片，下载即可。"""
-        timeout = aiohttp.ClientTimeout(total=25)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.get(qr_session.qr_content, headers=self._headers) as resp:
-                resp.raise_for_status()
-                return await resp.read()
+        session = self._get_session()
+        async with session.get(
+            qr_session.qr_content,
+            headers=self._headers,
+            timeout=aiohttp.ClientTimeout(total=25),
+        ) as resp:
+            resp.raise_for_status()
+            return await resp.read()
 
     async def check_qr(self, qr_session: QRSession) -> LoginResult:
         """长轮询扫码状态；已确认时直接完成登录交换。"""
@@ -395,15 +432,15 @@ class WechatLoginClient:
             return LoginResult(LoginState.FAILED, "缺少微信二维码 uuid")
 
         params = {"uuid": uuid, "_": str(int(time.time() * 1000))}
-        timeout = aiohttp.ClientTimeout(total=30)
+        session = self._get_session()
         try:
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(
-                    "https://long.open.weixin.qq.com/connect/l/qrconnect",
-                    params=params,
-                    headers=self._headers,
-                ) as resp:
-                    body = await resp.text()
+            async with session.get(
+                "https://long.open.weixin.qq.com/connect/l/qrconnect",
+                params=params,
+                headers=self._headers,
+                timeout=aiohttp.ClientTimeout(total=30),
+            ) as resp:
+                body = await resp.text()
         except (aiohttp.ClientError, asyncio.TimeoutError):
             # 长轮询超时是正常的，继续等
             return LoginResult(LoginState.WAITING_SCAN, "")
@@ -428,14 +465,16 @@ class WechatLoginClient:
             f"{self.LOGIN_REDIRECT}?redirect_url={quote(self.CALLBACK_URL, safe='')}"
             f"&code={quote(wx_code, safe='')}&state=xiaoheihe"
         )
-        timeout = aiohttp.ClientTimeout(total=25)
+        session = self._get_session()
         try:
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(
-                    url, headers=self._headers, allow_redirects=False
-                ) as resp:
-                    cookies = _read_set_cookies(resp)
-                    location = str(resp.headers.get("Location") or "")
+            async with session.get(
+                url,
+                headers=self._headers,
+                allow_redirects=False,
+                timeout=aiohttp.ClientTimeout(total=25),
+            ) as resp:
+                cookies = _read_set_cookies(resp)
+                location = str(resp.headers.get("Location") or "")
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
             return LoginResult(LoginState.FAILED, f"登录交换失败：{type(exc).__name__}")
 

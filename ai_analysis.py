@@ -1,8 +1,10 @@
 """Grounded record analysis using AstrBot's configured chat model and persona."""
 import asyncio
+import hashlib
 import json
 import math
 import logging
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -134,13 +136,30 @@ def analysis_prompt(data, max_matches=10, max_chars=16000):
     def encode():
         payload["match_details_provided"] = len(payload["matches"])
         return json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+    def fit_prefix(container: dict, key: str) -> str:
+        items = container[key]
+        if not items:
+            return encode()
+        lo, hi = 0, len(items)
+        best_len, best_text = 0, ""
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            container[key] = items[:mid]
+            candidate = encode()
+            if len(candidate) <= max_chars:
+                best_len, best_text = mid, candidate
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        container[key] = items[:best_len]
+        return best_text if best_text else encode()
+
     encoded = encode()
-    while len(encoded) > max_chars and payload["matches"]:
-        payload["matches"].pop()
-        encoded = encode()
-    while len(encoded) > max_chars and payload["season"]["overview"]:
-        payload["season"]["overview"].pop()
-        encoded = encode()
+    if len(encoded) > max_chars and payload["matches"]:
+        encoded = fit_prefix(payload, "matches")
+    if len(encoded) > max_chars and payload["season"]["overview"]:
+        encoded = fit_prefix(payload["season"], "overview")
     if len(encoded) > max_chars:
         raise AnalysisError("分析数据超出输入预算，请减少选中场次后重试")
     return ("请评价以下战绩证据，并遵守证据范围说明。\n"
@@ -207,9 +226,26 @@ class AIAnalysisMixin:
                 raise AnalysisError("读取人格失败，请检查所选人格是否仍然存在") from None
             prompt = analysis_prompt(data, max_matches=int(self._number_setting("ai_max_matches", 10, 1, 50)),
                                      max_chars=int(self._number_setting("ai_input_max_chars", 12000, 3000, 30000)))
+            system_prompt = persona + "\n\n" + RULES
+            ai_cache = getattr(self, "_ai_cache", None)
+            cache_ttl = self._number_setting("query_cache_ttl_seconds", 60.0, 0.0, 600.0)
+            cache_key = None
+            if isinstance(ai_cache, dict) and cache_ttl > 0:
+                digest = hashlib.sha256(
+                    f"{provider_id}\0{system_prompt}\0{prompt}".encode("utf-8")
+                ).hexdigest()
+                cache_key = digest
+                entry = ai_cache.get(cache_key)
+                if isinstance(entry, tuple) and len(entry) == 2:
+                    stored_at, cached_text = entry
+                    if time.time() - stored_at < cache_ttl:
+                        if hasattr(ai_cache, "move_to_end"):
+                            ai_cache.move_to_end(cache_key)
+                        return cached_text
+                    ai_cache.pop(cache_key, None)
             try:
                 response = await asyncio.wait_for(context.llm_generate(
-                    chat_provider_id=provider_id, prompt=prompt, system_prompt=persona + "\n\n" + RULES,
+                    chat_provider_id=provider_id, prompt=prompt, system_prompt=system_prompt,
                     contexts=[], tools=None), timeout=self._number_setting("ai_timeout_seconds", 60, 10, 180))
             except asyncio.TimeoutError:
                 raise AnalysisError("模型分析超时，原战绩仍保留，请稍后重试") from None
@@ -220,7 +256,13 @@ class AIAnalysisMixin:
             if not isinstance(text, str) or not text.strip():
                 raise AnalysisError("模型没有返回可展示的分析文本")
             text = text.strip()
-            return text if len(text) <= 6000 else text[:6000] + "\n（分析过长，后续内容已省略）"
+            result = text if len(text) <= 6000 else text[:6000] + "\n（分析过长，后续内容已省略）"
+            if isinstance(ai_cache, dict) and cache_ttl > 0 and cache_key is not None:
+                ai_cache.pop(cache_key, None)
+                while len(ai_cache) >= 50:
+                    ai_cache.pop(next(iter(ai_cache)))
+                ai_cache[cache_key] = (time.time(), result)
+            return result
 
     async def _prepare_ai_report(self, event, report):
         data = getattr(report, "analysis_data", {})

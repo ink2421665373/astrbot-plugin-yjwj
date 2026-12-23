@@ -47,7 +47,7 @@ class MappingViewMixin:
         cache = getattr(self, "_detail_cache", {})
         count = len(cache)
         cache.clear()
-        for attr in ("_search_cache", "_pool_cache", "_home_cache"):
+        for attr in ("_search_cache", "_pool_cache", "_home_cache", "_ai_cache"):
             extra = getattr(self, attr, None)
             if isinstance(extra, dict):
                 extra.clear()
@@ -150,13 +150,23 @@ class MappingViewMixin:
         if len(candidates) > 1 and not exact:
             preview = [{"role_id": str(row.get("role_id") or ""),
                         "role_name": str(row.get("role_name") or ""),
-                        "server": str(row.get("server") or "")} for row in candidates[:10]]
+                        "server": str(row.get("server") or ""),
+                        "level": str(row.get("level") or ""),
+                        "score": str(row.get("score") or ""),
+                        "games": str(row.get("games") or "")} for row in candidates[:10]]
             try:
                 return web.error_response("匹配到多个玩家，请填写更精确的昵称", status_code=409, extra=preview)
             except TypeError:
                 return web.error_response(
                     "匹配到多个玩家，请填写更精确的昵称：" + "；".join(
-                        f"{item['role_name'] or '—'}（{item['role_id']}）" for item in preview),
+                        " / ".join(
+                            part for part in (
+                                f"{item['role_name'] or '—'}（{item['role_id']}）",
+                                item["level"],
+                                f"积分 {item['score']}" if item["score"] else "",
+                                f"{item['games']} 场" if item["games"] else "",
+                            ) if part
+                        ) for item in preview),
                     status_code=409)
         row = candidates[0]
         role_id = str(row.get("role_id") or "")

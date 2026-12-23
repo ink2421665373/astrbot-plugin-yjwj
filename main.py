@@ -37,6 +37,7 @@ from .delivery import (
     QueryProgress,
     encode_jpeg,
     encode_jpeg_within_budget,
+    process_poster_pages,
     resize_image,
     save_originals,
     slice_poster,
@@ -253,6 +254,7 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
         self._search_cache: OrderedDict[tuple[str, int], tuple[float, list[dict]]] = OrderedDict()
         self._pool_cache: OrderedDict[tuple[str, str, str, str, int], tuple[float, list[dict]]] = OrderedDict()
         self._home_cache: OrderedDict[tuple[str, str, str, str], tuple[float, dict]] = OrderedDict()
+        self._ai_cache: OrderedDict[str, tuple[float, str]] = OrderedDict()
         self._http_session: aiohttp.ClientSession | None = None
 
         self._auth = self._load_auth()
@@ -978,6 +980,18 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
         像素越少预览越清楚。
         """
         width = self._image_render_width(event)
+        original_mode = self._image_original_mode(event)
+        height = 0 if original_mode else self._image_split_height(event)
+        processor = globals().get("process_poster_pages")
+        if processor is not None:
+            return processor(
+                images,
+                width=width,
+                original_mode=original_mode,
+                jpeg_quality=self._image_jpeg_quality() if original_mode else 92,
+                split_height=height,
+                budget=self._image_budget() if height > 0 else 0,
+            )
         if width > 0:
             shrunk: list[bytes] = []
             for image in images:
@@ -1128,6 +1142,7 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
 
         label = MODE_LABEL.get(mode, mode)
         async with self._login_lock:
+            client = None
             try:
                 client = create_login_client(mode, self._resolve_device_id())
                 if client is None:
@@ -1139,10 +1154,14 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
                     Comp.Plain(f"请用{label}扫码并确认；二维码约 2 分钟后失效。"),
                     Comp.Image.fromBytes(image),
                 ])
+                scanned_notified = False
                 until = min(qr.expires_at, time.time() + 120)
                 while time.time() < until:
                     await asyncio.sleep(float(getattr(client, "poll_delay", 3.0) or 3.0))
                     state = await client.check_qr(qr)
+                    if state.state is LoginState.SCANNED_WAITING_CONFIRM and not scanned_notified:
+                        scanned_notified = True
+                        yield event.plain_result("已扫码，请在手机端确认登录。")
                     if state.state is LoginState.SUCCESS:
                         if not state.cookies:
                             raise ValueError("扫码成功，但没有收到登录凭证")
@@ -1161,6 +1180,10 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
             except Exception as exc:
                 logger.warning(f"[naraka] login failed: {type(exc).__name__}")
                 yield event.plain_result(f"登录失败：{exc}")
+            finally:
+                close = getattr(client, "close", None)
+                if callable(close):
+                    await close()
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("永劫退出")
@@ -1460,8 +1483,12 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
                         return
 
             # ---- 阶段一：只读尝试（不占绑定锁）----
-            if force_refresh and hasattr(self, "_invalidate_search_cache"):
-                self._invalidate_search_cache(player)
+            if force_refresh:
+                if hasattr(self, "_invalidate_search_cache"):
+                    self._invalidate_search_cache(player)
+                ai_cache = getattr(self, "_ai_cache", None)
+                if isinstance(ai_cache, dict):
+                    ai_cache.clear()
             report = _ReadResult(nickname=player)
             if not force_bind:
                 async with self._query_lock:

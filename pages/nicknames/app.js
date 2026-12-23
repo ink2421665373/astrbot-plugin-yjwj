@@ -8,6 +8,7 @@ function notice(text, type = "") { $("notice").textContent = text; $("notice").c
 function controls() {
   for (const id of ["add", "reload", "resolve"]) if ($(id)) $(id).disabled = !connected || busy;
   $("resolve-nickname").disabled = !connected || busy;
+  if ($("search")) $("search").disabled = !connected || busy;
   $("save").disabled = !connected || busy || !dirty;
   $("save").textContent = busy ? "正在处理…" : "保存全部修改";
   $("reload").textContent = reloadArmed ? "确认放弃修改" : "重新载入";
@@ -44,9 +45,16 @@ function totalNicknames() {
 
 function render() {
   const roles = state.roles || [];
+  const query = ($("search")?.value || "").trim().toLowerCase();
   const fragment = document.createDocumentFragment();
+  let visibleRoles = 0;
 
   roles.forEach((role, index) => {
+    if (query) {
+      const haystack = [role.role_id, role.role_name, role.server, ...(role.nicknames || [])].join(" ").toLowerCase();
+      if (!haystack.includes(query)) return;
+    }
+    visibleRoles++;
     const tr = document.createElement("tr");
 
     // 昵称：一个角色可以有多个，逐个可删，也能就地补一个
@@ -132,8 +140,11 @@ function render() {
   });
 
   $("rows").replaceChildren(fragment);
-  $("empty").hidden = roles.length > 0;
-  $("summary").textContent = `共 ${roles.length} 个角色 · ${totalNicknames()} 个昵称`;
+  $("empty").hidden = visibleRoles > 0;
+  $("empty").textContent = query ? "没有匹配的已登记角色。" : "暂无条目。在上方输入昵称，点击“解析并添加昵称”。";
+  $("summary").textContent = query
+    ? `显示 ${visibleRoles} / ${roles.length} 个角色 · 共 ${totalNicknames()} 个昵称`
+    : `共 ${roles.length} 个角色 · ${totalNicknames()} 个昵称`;
   controls();
 }
 
@@ -141,7 +152,7 @@ function renderCandidates(list) {
   const fragment = document.createDocumentFragment();
   list.forEach(item => {
     const tr = document.createElement("tr");
-    for (const field of ["role_name", "role_id", "server"]) {
+    for (const field of ["role_name", "level", "score", "games", "role_id", "server"]) {
       const td = document.createElement("td");
       td.textContent = item[field] || "—";
       if (field === "role_id") td.className = "mono";
@@ -203,9 +214,12 @@ async function load() {
   finally { busy = false; render(); }
 }
 
+$("search")?.addEventListener("input", render);
+
 $("resolve").addEventListener("click", async () => {
   const nickname = $("resolve-nickname").value.trim();
   if (!nickname) { notice("请先填写玩家昵称。", "error"); $("resolve-nickname").focus(); return; }
+  $("candidates").hidden = true;
   busy = true; controls(); notice("正在解析角色唯一标识…");
   try {
     const item = await bridge.apiPost("nicknames/resolve", {nickname});
