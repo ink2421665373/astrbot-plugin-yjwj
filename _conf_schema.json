@@ -1,0 +1,608 @@
+﻿{
+  "data_mode": {
+    "type": "string",
+    "description": "数据模式",
+    "hint": "heybox=小黑盒 App 扫码登录；wechat=微信扫码登录（两者查询能力完全等价，只是扫码渠道不同）；none=不登录，只用免登录接口，战绩查询退化为「角色名片」。",
+    "options": [
+      "heybox",
+      "wechat",
+      "none"
+    ],
+    "default": "heybox"
+  },
+  "device_id_mode": {
+    "type": "string",
+    "description": "设备标识 device_id 策略",
+    "hint": "小黑盒客户端标识，随每次请求一起发送。reuse=复用首次生成的值（建议默认，官方客户端也是固定值）；random=每次登录都换新的；off=完全不发送该参数。",
+    "options": [
+      "reuse",
+      "random",
+      "off"
+    ],
+    "default": "reuse"
+  },
+  "login_search_fallback": {
+    "type": "bool",
+    "description": "免登录搜索失败时回退到登录搜索",
+    "hint": "默认关闭：搜索一律走免登录通道，绝不携带登录信息。开启后，免登录通道没结果时会再用带登录信息的搜索试一次——好处是可能少绑定一次，代价是搜索请求会带上你的登录凭证。建议保持默认关闭。",
+    "default": false
+  },
+  "auto_bind": {
+    "type": "bool",
+    "description": "自动绑定兜底",
+    "hint": "开启后，战绩查询搜不到昵称时会自动把该昵称绑到你的小黑盒账号，查完立刻解绑（一次只绑一个号）。关闭则完全退回只读行为。",
+    "default": true
+  },
+  "mapping_stale_days": {
+    "type": "int",
+    "description": "映射数据过旧自动刷新（天）",
+    "hint": "昵称映射命中的角色，如果最近一场对局已经超过这个天数，插件会用当前角色名重新绑定一次并刷新，让改名之后的对局补进来（小黑盒的数据刷新依赖按昵称绑定，改名后旧昵称绑不上）。0 = 关闭。",
+    "default": 3
+  },
+  "refresh_before_query": {
+    "type": "bool",
+    "description": "查询前先触发数据更新",
+    "hint": "对应小黑盒的「更新数据」。开启数据更准，代价是每次查询多一次请求；关闭可加快查询速度。",
+    "default": true
+  },
+  "bind_negative_cache_minutes": {
+    "type": "float",
+    "description": "绑定负缓存（分钟）",
+    "hint": "同一昵称绑定过、但绑定后仍然查不到数据时，这段时间内不再重复绑定，避免写操作过多。",
+    "default": 10.0
+  },
+  "residual_unbind_interval_minutes": {
+    "type": "float",
+    "description": "残留绑定重试间隔（分钟）",
+    "hint": "解绑失败会留下残留绑定。插件在启动后第一次查询时尝试补解绑，之后按此间隔重试；也可以随时发送 /永劫残留 手动重试。",
+    "default": 60.0
+  },
+  "match_list_pagination": {
+    "type": "string",
+    "description": "对局列表分页参数",
+    "hint": "offset=发送 limit/offset（默认，推荐）；page=发送 page/page_size（旧版用法，可能一直未生效）。把「查询对局数」调到 60 以上再切换此项，对比「查询最近场次」是否增加即可确认哪个生效。",
+    "options": [
+      "offset",
+      "page"
+    ],
+    "default": "offset"
+  },
+  "bind_state_interval_seconds": {
+    "type": "float",
+    "description": "绑定结果轮询间隔（秒）",
+    "hint": "触发绑定后，每隔多久问一次「绑好了没」，最多问 5 次。建议保持默认 2 秒——这是小黑盒官方客户端自己的节奏，调太小只是白问（服务端还没处理完）。",
+    "default": 2.0
+  },
+  "update_retry_interval_seconds": {
+    "type": "float",
+    "description": "数据更新重试间隔（秒）",
+    "hint": "「更新数据」返回 waiting/updating 时，隔多久重试一次，最多 3 次。建议保持默认 3 秒（官方客户端节奏）。",
+    "default": 3.0
+  },
+  "unbind_retry_interval_seconds": {
+    "type": "float",
+    "description": "解绑重试间隔（秒）",
+    "hint": "解绑失败后隔多久重试，最多 3 次。建议保持默认 2 秒；调太小容易连续撞上限流。",
+    "default": 2.0
+  },
+  "query_match_count": {
+    "type": "int",
+    "description": "查询对局数",
+    "hint": "目标查询场次，默认 30，不设插件上限。超过单页数量时尝试翻页；若小黑盒不提供后续页面，只显示实际取到的场次。",
+    "default": 30
+  },
+  "selected_match_count": {
+    "type": "int",
+    "description": "有效对局选择数",
+    "hint": "筛选目标模式后最多尝试查询几场详情，不设插件上限。详情失败不从更早的对局补位，实际有效场次可能更少。",
+    "default": 10
+  },
+  "summary_all_modes": {
+    "type": "bool",
+    "description": "战绩查询拉取全部六种排位分数",
+    "default": true,
+    "hint": "开启时「战绩查询」会并发拉取全部6种排位模式的段位分数；关闭后只查当前选中模式的赛季概览与分数，单次可省 5 次上游请求，加快出图并减少限流。"
+  },
+  "query_cache_ttl_seconds": {
+    "type": "int",
+    "description": "短时只读缓存时间（秒）",
+    "default": 60,
+    "hint": "短时间内连续查同一玩家的搜索、对局列表与赛季概览时直接复用结果，并跳过重复数据更新，避免连撞限流（默认 60 秒，范围 0~600，设为 0 关闭）。携带「强制刷新」时始终绕过。"
+  },
+  "hero_mappings": {
+    "type": "template_list",
+    "description": "英雄编号与名称对照",
+    "hint": "推荐进入插件详情 → 可视化视图 → 英雄与赛季管理页编辑。也可在此添加、修改两位编号或完整英雄ID。保存后下一次查询生效，配置名称优先于接口。",
+    "templates": {
+      "hero": {
+        "name": "英雄编号对照",
+        "display_item": "hero_name",
+        "hide_hint_in_list": true,
+        "items": {
+          "hero_id": {
+            "description": "英雄编号",
+            "type": "string",
+            "hint": "如 30 或 1000030；建议用页面显示的两位编号。",
+            "default": ""
+          },
+          "hero_name": {
+            "description": "英雄名称",
+            "type": "string",
+            "hint": "如 万钧。",
+            "default": ""
+          }
+        }
+      }
+    },
+    "default": [
+      {
+        "__template_key": "hero",
+        "hero_id": "01",
+        "hero_name": "土御门胡桃"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "03",
+        "hero_name": "宁红夜"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "04",
+        "hero_name": "迦南"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "05",
+        "hero_name": "特木尔"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "06",
+        "hero_name": "季沧海"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "07",
+        "hero_name": "天海"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "09",
+        "hero_name": "妖刀姬"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "10",
+        "hero_name": "崔三娘"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "11",
+        "hero_name": "岳山"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "13",
+        "hero_name": "无尘"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "15",
+        "hero_name": "顾清寒"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "16",
+        "hero_name": "武田信忠"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "17",
+        "hero_name": "殷紫萍"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "18",
+        "hero_name": "沈妙"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "20",
+        "hero_name": "胡为"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "21",
+        "hero_name": "季莹莹"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "22",
+        "hero_name": "玉玲珑"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "23",
+        "hero_name": "哈迪"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "24",
+        "hero_name": "魏轻"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "25",
+        "hero_name": "刘炼"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "26",
+        "hero_name": "张起灵"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "27",
+        "hero_name": "席拉"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "28",
+        "hero_name": "蓝梦"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "29",
+        "hero_name": "万钧"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "30",
+        "hero_name": "万钧"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "31",
+        "hero_name": "李寻欢"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "32",
+        "hero_name": "巫真"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "33",
+        "hero_name": "甘璇"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "70",
+        "hero_name": "南宫锦"
+      },
+      {
+        "__template_key": "hero",
+        "hero_id": "73",
+        "hero_name": "叶修"
+      }
+    ]
+  },
+  "season_mappings": {
+    "type": "template_list",
+    "description": "赛季编码与名称对照",
+    "hint": "推荐进入可视化视图的赛季页，输入昵称后点击从接口同步全部赛季；普通战绩查询也会自动收录接口目录。可修改名称、补充真实编码并选择唯一查询赛季，保存后优先于接口自动识别；历史赛季显示为指定赛季，pre-01显示为全部赛季。",
+    "templates": {
+      "season": {
+        "name": "赛季对照",
+        "display_item": "season_name",
+        "hide_hint_in_list": true,
+        "items": {
+          "season_id": {
+            "description": "赛季编码",
+            "type": "string",
+            "hint": "填写接口实际使用的编码，不是赛季序号猜测值。",
+            "default": ""
+          },
+          "season_name": {
+            "description": "赛季名称",
+            "type": "string",
+            "default": ""
+          },
+          "is_current": {
+            "description": "战绩查询使用此赛季",
+            "type": "bool",
+            "hint": "只允许一项开启，勾选后需保存。战绩、详细查询及AI优先使用此编码；列表或主模式概览请求失败时，本次回退到全部赛季一次，不修改选择。限流或登录失效时停止请求。全部关闭并保存则恢复接口自动识别。",
+            "default": false
+          }
+        }
+      }
+    },
+    "default": []
+  },
+  "query_interval_seconds": {
+    "type": "float",
+    "description": "A 用户请求间隔（秒）",
+    "hint": "两个用户发起的查询之间最短多久。只限制「发起」，不会延长一次查询本身，与 B 相互独立。设 0 = 关闭。",
+    "default": 4.0
+  },
+  "request_interval_seconds": {
+    "type": "float",
+    "description": "B 机器人请求每项间隔（秒）",
+    "hint": "机器人每一次上游请求之间的最小间隔，覆盖搜索/绑定/轮询/更新/对局列表/详情/解绑。B 包含 C：详情请求取 max(B, C)。新配置默认1.5秒；已有0值会保留，遇到限流建议先调至2秒。设0仅关闭固定间隔，限流保护仍生效。",
+    "default": 1.5
+  },
+  "rate_limit_cooldown_seconds": {
+    "type": "float",
+    "description": "上游限流后暂停请求（秒）",
+    "hint": "检测到小黑盒限流后，立即停止后续请求，本地暂停期间再次查询会直接提示等待，不自动重试。默认60秒，范围10至3600秒；若HTTP429响应的Retry-After更长则遵守更长时间。这是本地保护，并不保证上游在等待结束后恢复。",
+    "default": 60.0
+  },
+  "detail_interval_seconds": {
+    "type": "float",
+    "description": "C 仅单局查询之间间隔（秒）",
+    "hint": "**只管相邻两次单局详情之间**的额外最小间隔，不影响其它请求。与 B 取较大值，不叠加。建议 4 秒；设 0 = 关闭。",
+    "default": 4.0
+  },
+  "detail_concurrency": {
+    "type": "int",
+    "description": "单局详情并发数",
+    "hint": "同时抓几场单局详情/赛季概览。1 = 完全串行（旧行为，9 场约 40 秒）；3 = 三路并发，同样 9 场通常 12~18 秒。数值越大越快，也越容易触发小黑盒限流；遇到 429 请调回 1~2。",
+    "default": 3
+  },
+  "enable_group_whitelist": {
+    "type": "bool",
+    "description": "启用群聊白名单",
+    "hint": "开启后仅下方列出的 QQ 群可在群聊使用战绩查询、详细查询等公开指令；私聊不受影响。",
+    "default": false
+  },
+  "group_whitelist": {
+    "type": "list",
+    "description": "群聊白名单（群号）",
+    "hint": "每行填写一个 QQ 群号。启用白名单后，列表为空会禁止所有群聊查询。",
+    "default": []
+  },
+  "allow_group_login_qr": {
+    "type": "bool",
+    "description": "允许登录二维码发到群里",
+    "hint": "默认关闭，仅可私聊扫码。开启后，AstrBot 管理员可在群聊使用 /永劫登录并向群里发送小黑盒登录二维码；非管理员仍无权使用此指令。",
+    "default": false
+  },
+  "enable_start_notice": {
+    "type": "bool",
+    "description": "收到请求立刻回执",
+    "hint": "开启后，战绩查询、详细查询、战绩绑定、永劫赛季 会先回一条「已收到」。",
+    "default": false
+  },
+  "start_notice_method": {
+    "type": "string",
+    "description": "回执方式",
+    "hint": "quote=引用原消息并发文字（默认）；plain=直接发文字，不带引用；reaction=给原消息贴 QQ 表情回应，不另发消息（仅 aiocqhttp）。",
+    "options": [
+      "quote",
+      "plain",
+      "reaction"
+    ],
+    "default": "quote"
+  },
+  "start_notice_text": {
+    "type": "string",
+    "description": "回执文字",
+    "hint": "回执方式为 quote / plain 时发送的文字（reaction 不发文字）。建议写成「已收到，正在查询…」这类明确的收执语。",
+    "default": "已收到请求，正在查询…"
+  },
+  "react_emoji_id": {
+    "type": "string",
+    "description": "QQ 表情回应 ID",
+    "hint": "回执方式为 reaction 时使用，默认 277；仅 aiocqhttp 生效。表情回应调用失败会自动退回文字回执。",
+    "default": "277"
+  },
+  "result_display_format": {
+    "type": "string",
+    "description": "战绩结果显示形式",
+    "hint": "文字=发送原文字结果；图片=发送一张完整长图，保留全部数据。图片生成失败时自动分条回退文字。保存后下一次查询生效。",
+    "options": [
+      "文字",
+      "图片"
+    ],
+    "default": "文字"
+  },
+  "result_reply_method": {
+    "type": "string",
+    "description": "战绩结果回复方式",
+    "hint": "quote=引用原消息（默认）；plain=直接发纯文本；at=@触发者 + 空格 + 正文（走底层 API，仅 aiocqhttp）。只作用于 战绩查询／详细查询／战绩绑定／永劫赛季 的战绩正文；其余回复一律直接发。",
+    "options": [
+      "quote",
+      "plain",
+      "at"
+    ],
+    "default": "quote"
+  },
+  "enable_detail_query": {
+    "type": "string",
+    "description": "单局详情查询方式",
+    "hint": "全部关闭：战绩查询和详细查询都只用对局列表数据；仅详细查询：只有详细查询请求单局详情；全部开启：两种查询都请求单局详情。未请求单局详情时，恢复、振刀、存活等字段显示为—。默认全部开启。",
+    "options": [
+      "全部关闭",
+      "仅详细查询",
+      "全部开启"
+    ],
+    "default": "全部开启"
+  },
+  "enable_query_progress": {
+    "type": "bool",
+    "description": "显示查询等待提示",
+    "hint": "默认使用安静模式：短查询不提示，等待超过阈值最多提示一次。关闭后不发送进度；收到请求立刻回执是独立设置。",
+    "default": true
+  },
+  "query_progress_interval_seconds": {
+    "type": "float",
+    "description": "详细进度提示间隔（秒）",
+    "hint": "仅详细进度模式生效，默认8秒，范围3至120秒；所有阶段提示统一限频。安静模式不按此间隔追加消息。",
+    "default": 8.0
+  },
+  "send_original_image_file": {
+    "type": "bool",
+    "description": "图片结果附带原图文件（旧开关，建议改用「战绩图片的发送方式」）",
+    "hint": "仅在「战绩图片的发送方式」为「自动」时兜底生效：为真时等同于「两者都发」。新配置请直接用「战绩图片的发送方式」选择 内嵌图片 / 原图文件 / 两者都发。",
+    "default": false
+  },
+  "image_send_mode": {
+    "type": "string",
+    "description": "图片发送方式",
+    "hint": "「自动」＝直接发内嵌图片（微信聊天里点开就能看，不用先存文件）；「原图文件」＝发 PNG 文件，无损但要点下载；「两者都发」＝图片 + 文件。微信走原图模式时（下面那项开着），一张长图会逐字节原样发出去，不再被压。",
+    "options": [
+      "自动",
+      "内嵌图片",
+      "原图文件",
+      "两者都发"
+    ],
+    "default": "自动"
+  },
+  "image_split_height": {
+    "type": "int",
+    "description": "微信切页高度（像素）",
+    "hint": "只在微信、且「微信原图直发」关闭时生效。旧守护进程只原样转发「JPEG 且 ≤ 65,520 字节」的图，超过就重编码并把最长边压到 1280，长图会糊；按 900 切页后每页都能压进预算。0 = 不切。",
+    "default": 900
+  },
+  "image_wechat_budget": {
+    "type": "int",
+    "description": "微信单张图的字节预算",
+    "hint": "只在「微信原图直发」关闭时生效。旧守护进程对「≤ 65,520 字节的 JPEG」原样转发，超过就重编码缩小。默认 65200，一般不用改。",
+    "default": 65200
+  },
+  "image_crisp": {
+    "type": "bool",
+    "description": "图片清晰度优先（微信）",
+    "hint": "默认开启：给文字加一圈描边并换成纯白底，压缩后笔画更挺。原图直发模式下图片本身不压缩，关掉它就能保留原来的水墨纸纹风格。",
+    "default": true
+  },
+  "query_progress_mode": {
+    "type": "string",
+    "description": "查询进度模式",
+    "options": [
+      "等待时提示一次",
+      "详细进度"
+    ],
+    "default": "等待时提示一次",
+    "hint": "推荐等待时提示一次。详细进度会追加阶段/场次消息，所有提示均受间隔限制，阶段切换也不例外。"
+  },
+  "query_progress_wait_seconds": {
+    "type": "float",
+    "description": "查询等待提示阈值（秒）",
+    "default": 15.0,
+    "hint": "安静模式专用，默认等待15秒后最多提示一次，范围5至120秒。完成、失败或取消后停止等待提示。"
+  },
+  "enable_ai_analysis": {
+    "type": "bool",
+    "description": "启用AI战绩分析",
+    "default": true,
+    "hint": "启用战绩分析指令。使用AstrBot已配置的聊天模型，不额外填写密钥。模型调用可能消耗对应服务额度。"
+  },
+  "ai_auto_analysis": {
+    "type": "bool",
+    "description": "普通查询后自动分析",
+    "default": false,
+    "hint": "默认关闭。开启后战绩查询、详细查询、战绩绑定会在原结果后追加AI评价；战绩分析指令始终按需调用，不额外重复查询战绩接口。"
+  },
+  "ai_provider_id": {
+    "type": "string",
+    "description": "AI分析聊天模型",
+    "default": "",
+    "_special": "select_provider",
+    "hint": "从AstrBot已有聊天模型选择。留空跟随当前会话模型；选择后仅用于本插件，不改变聊天模型。"
+  },
+  "ai_persona_id": {
+    "type": "string",
+    "description": "AI分析人格",
+    "default": "",
+    "_special": "select_persona",
+    "hint": "从AstrBot已有的人格选择。留空跟随当前会话有效人格；选择后仅用于分析。使用人格系统提示词，不携带聊天历史或执行人格工具。"
+  },
+  "ai_timeout_seconds": {
+    "type": "int",
+    "description": "AI分析超时（秒）",
+    "default": 60,
+    "hint": "范围10至180秒，失败或超时保留原战绩，不展示模型接口错误原文。"
+  },
+  "ai_max_matches": {
+    "type": "int",
+    "description": "AI分析最多携带几场明细",
+    "default": 10,
+    "hint": "范围1至50场。近期汇总仍依据全部有效对局，模型明细输入受长度预算限制并明确标注覆盖数，不影响原战绩展示。"
+  },
+  "ai_input_max_chars": {
+    "type": "int",
+    "description": "AI战绩证据输入字符预算",
+    "default": 12000,
+    "hint": "范围3000至30000字符，不含所选人格提示词。超预算优先减少AI明细和部分概览指标，保留近期汇总；不影响原战绩展示。可按模型上下文大小调整。"
+  },
+  "detail_cache_max_entries": {
+    "type": "int",
+    "description": "单局详情内存缓存上限（条）",
+    "default": 500,
+    "hint": "内存中最多保留多少场单局详情（LRU 淘汰最久未使用的记录）。设为 0 则禁用详情缓存；可在数据诊断页手动清空。"
+  },
+  "nickname_mappings": {
+    "type": "template_list",
+    "description": "昵称 ↔ 角色唯一标识（一个角色可对应多个昵称）",
+    "hint": "昵称与角色ID对照表。一行一个昵称：同一个角色ID可以有多行，表示该角色的多个昵称，任意一个都能用来查询。推荐在「插件 → 永劫无间战绩查询 → 插件行为 → 页面 → 昵称与角色」里维护，那里能按角色聚合、自动解析角色ID（只读）。",
+    "templates": {
+      "nickname": {
+        "name": "昵称对照",
+        "display_item": "nickname",
+        "hide_hint_in_list": true,
+        "items": {
+          "nickname": {
+            "description": "昵称（查询用的称呼）",
+            "type": "string",
+            "hint": "群里或对话里实际会说的那个昵称，最多80字。",
+            "default": ""
+          },
+          "role_id": {
+            "description": "角色ID（小黑盒唯一标识）",
+            "type": "string",
+            "hint": "小黑盒角色ID是字母数字混合的 22 位串（如 2i67000021275100070163），建议用面板自动解析，不要手改；改错会查到别的角色。",
+            "default": ""
+          },
+          "role_name": {
+            "description": "接口角色名",
+            "type": "string",
+            "hint": "解析时接口返回的角色名，仅用于展示。",
+            "default": ""
+          },
+          "server": {
+            "description": "服务器",
+            "type": "string",
+            "hint": "解析时接口返回的服务器，留空按默认 163。",
+            "default": ""
+          }
+        }
+      }
+    },
+    "default": []
+  },
+  "nickname_auto_register": {
+    "type": "bool",
+    "description": "自动登记查询过的昵称",
+    "hint": "默认开启：搜索命中的昵称会自动写进上一项映射，角色再改名也不用重新配置；关闭后只用你手动登记的昵称。",
+    "default": true
+  },
+  "image_wechat_original": {
+    "type": "bool",
+    "description": "微信原图直发（不压缩、不切页）",
+    "hint": "默认开启：整张长图原样发出，文字不会被反复重编码出毛刺。需要守护进程 ≥ 3.0.0（发送时带 imageQuality=original；旧守护进程会自动回退到压缩发送）。关掉则回到「按 65,520 字节预算切页 + JPEG 重编码」的旧做法。",
+    "default": true
+  },
+  "image_wechat_jpeg_quality": {
+    "type": "int",
+    "description": "微信原图模式的 JPEG 质量",
+    "hint": "默认 92。守护进程对「JPEG 源」在 imageQuality=original 下逐字节原样转发，所以插件先把长图编码成这个质量的 JPEG 再发；文字为主，92 基本看不出差别，调低更省流量但会出方块。",
+    "default": 92
+  },
+  "image_render_width": {
+    "type": "int",
+    "description": "渲染图发出前缩到多宽（默认 900，0 = 保持 1080 原样）",
+    "hint": "微信聊天里先显示的是它自己生成的预览图，预览字节预算固定在 34KB 左右（实测 1080×2363 → 33,959 字节，756×1654 → 34,096 字节），与源图字节数无关。像素越少，同样的预算分给每个字的码字越多：1080 宽要压到 JPEG q2 才能塞进 30KB，900 宽能到 q5，字缘明显干净。想保留 1080 原始精度就设 0。",
+    "default": 900
+  }
+}
