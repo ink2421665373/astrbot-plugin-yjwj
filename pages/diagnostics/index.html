@@ -12,7 +12,7 @@
   <div id="notice" role="status" aria-live="polite">正在连接 AstrBot…</div>
   <section class="help"><strong>自动采集 · 不额外请求接口</strong><p>先在机器人中查询战绩、详细战绩或赛季，也可在“英雄与赛季”中同步赛季，再点击刷新。仅保留最近50次主页和单局详情请求的脱敏摘要；重载插件后清空。</p><p>不记录登录凭证、玩家昵称、角色ID、对局ID、请求签名或原始响应。缓存命中不会产生新记录。返回成功仅表示请求完成，不代表数据完整或准确。</p></section>
   <section class="toolbar"><label class="history">请求记录<select id="record" disabled aria-label="选择接口请求记录"></select></label><div class="actions"><button id="refresh" disabled>刷新诊断</button><button id="clear" disabled>清空记录</button></div></section>
-  <section class="panel"><h2>战绩缓存</h2><p>内存中有 <strong id="cache-count">0</strong> 条单局详情缓存。清空后，下次查询会按当前配置重新请求详情，不影响登录、英雄和赛季配置。</p><p class="muted">也可发送“战绩查询 昵称 [模式] 强制刷新”或“详细查询 昵称 [模式] 强制刷新”，仅绕过本次选中对局的缓存并请求上游更新；不绕过冷却和限频。</p><button id="clear-cache" disabled>清空战绩缓存</button></section>
+  <section class="panel"><h2>战绩缓存</h2><p>内存中有 <strong id="cache-count">0</strong> 条战绩缓存（含单局详情、短时列表/概览/搜索与 AI 评价缓存）。清空后，下次查询会按当前配置重新请求，不影响登录、英雄和赛季配置。</p><p class="muted">也可发送“战绩查询 昵称 [模式] 强制刷新”或“详细查询 昵称 [模式] 强制刷新”，仅绕过本次选中对局的缓存并请求上游更新；不绕过冷却和限频。</p><button id="clear-cache" disabled>清空战绩缓存</button></section>
   <p id="empty" class="empty" hidden>暂无记录。请先发起一次查询或赛季同步，再刷新诊断。</p>
   <div id="detail" hidden>
     <section class="panel"><h2>请求摘要</h2><dl id="metadata"></dl><div id="fields" class="chips"></div><p id="error" class="error" hidden></p></section>

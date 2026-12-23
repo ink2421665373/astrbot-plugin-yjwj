@@ -68,7 +68,7 @@ async function refresh() {
 $("refresh").addEventListener("click", refresh);
 $("record").addEventListener("change", render);
 $("clear-cache").addEventListener("click", async () => {
-  if (!cacheClearArmed) { cacheClearArmed = true; controls(); notice("再次点击确认清空单局详情缓存。下一次查询可能耗时更久，不影响登录和配置。"); return; }
+  if (!cacheClearArmed) { cacheClearArmed = true; controls(); notice("再次点击确认清空全部战绩缓存。下一次查询可能耗时更久，不影响登录和配置。"); return; }
   busy = true; controls();
   try { const result = await bridge.apiPost("diagnostics/cache/clear", {}); cacheEntries = result.cache_entries; cacheClearArmed = false; notice(`已清空 ${result.cleared_count} 条战绩缓存，下次查询将重新获取详情。`); }
   catch (error) { notice(`清空缓存失败：${error.message}`, true); }

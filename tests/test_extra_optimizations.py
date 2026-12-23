@@ -252,6 +252,27 @@ class NicknamePreviewFieldsTests(unittest.TestCase):
         self.assertEqual(captured["extra"][0]["score"], "4200")
         self.assertEqual(captured["extra"][0]["games"], "120")
 
+    def test_diagnostics_counts_and_clears_all_in_memory_caches(self):
+        diagnostics = importlib.import_module("naraka_test_package.diagnostics")
+        view = mapping_views.MappingViewMixin()
+        view._diagnostics = diagnostics.DiagnosticStore()
+        view._query_lock = asyncio.Lock()
+        view._detail_cache = OrderedDict()
+        view._pool_cache = OrderedDict([(("r1", "163", "12", "pre-01", 30), (1.0, []))])
+        view._home_cache = OrderedDict([(("r1", "163", "12", "pre-01"), (1.0, {}))])
+        view._ai_cache = OrderedDict([("k1", (1.0, "ok"))])
+        view._mapping_web = SimpleNamespace(
+            json_response=lambda value: value,
+            error_response=lambda msg, status_code=400: (status_code, msg),
+        )
+        snap = asyncio.run(view.view_diagnostics())
+        self.assertEqual(snap["cache_entries"], 3)
+        cleared = asyncio.run(view.view_clear_cache())
+        self.assertEqual(cleared, dict(cleared_count=3, cache_entries=0))
+        self.assertEqual(len(view._pool_cache), 0)
+        self.assertEqual(len(view._home_cache), 0)
+        self.assertEqual(len(view._ai_cache), 0)
+
 
 def asynccontextmanager_helper(fn):
     from contextlib import asynccontextmanager

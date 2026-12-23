@@ -38,19 +38,26 @@ class MappingViewMixin:
         context.register_web_api("/astrbot_plugin_naraka/nicknames/resolve", self.view_resolve_nickname, ["POST"], "按昵称搜索并解析角色唯一标识")
         return True
 
+    def _cache_entry_count(self):
+        total = 0
+        for attr in ("_detail_cache", "_search_cache", "_pool_cache", "_home_cache", "_ai_cache"):
+            cache = getattr(self, attr, None)
+            if isinstance(cache, dict):
+                total += len(cache)
+        return total
+
     async def view_diagnostics(self):
-        return self._mapping_web.json_response(dict(self._diagnostics.snapshot(), cache_entries=len(getattr(self, "_detail_cache", {}))))
+        return self._mapping_web.json_response(dict(self._diagnostics.snapshot(), cache_entries=self._cache_entry_count()))
 
     async def view_clear_cache(self):
         if self._query_lock.locked():
             return self._mapping_web.error_response("战绩查询正在执行，请等待结束后再清空缓存", status_code=409)
-        cache = getattr(self, "_detail_cache", {})
-        count = len(cache)
-        cache.clear()
-        for attr in ("_search_cache", "_pool_cache", "_home_cache", "_ai_cache"):
-            extra = getattr(self, attr, None)
-            if isinstance(extra, dict):
-                extra.clear()
+        count = 0
+        for attr in ("_detail_cache", "_search_cache", "_pool_cache", "_home_cache", "_ai_cache"):
+            cache = getattr(self, attr, None)
+            if isinstance(cache, dict):
+                count += len(cache)
+                cache.clear()
         return self._mapping_web.json_response(dict(cleared_count=count, cache_entries=0))
 
     async def view_clear_diagnostics(self):
