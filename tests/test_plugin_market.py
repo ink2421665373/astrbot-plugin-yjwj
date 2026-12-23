@@ -18,7 +18,7 @@ class PluginMarketTests(unittest.TestCase):
         record = market[metadata["name"]]
         for key in ("author", "name", "version", "repo", "desc", "astrbot_version", "support_platforms"):
             self.assertEqual(record[key], metadata[key], key)
-        self.assertEqual(record["repo"], "https://github.com/ink2421665373/astrbot-plugin-xxhyjwj")
+        self.assertEqual(record["repo"], "https://github.com/ink2421665373/astrbot-plugin-yjwj")
         self.assertEqual(market["$meta"]["version"], metadata["version"])
         self.assertNotIn("download_url", record)  # Updates follow the repository's current default branch.
 

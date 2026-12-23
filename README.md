@@ -6,7 +6,7 @@
 按昵称查询小黑盒中的近期对局、单局详情和赛季总览。
 数据来自小黑盒的非公开接口，使用前需由管理员扫码登录小黑盒（无绑定模式除外）。
 
-项目地址：[ink2421665373/astrbot-plugin-xxhyjwj](https://github.com/ink2421665373/astrbot-plugin-xxhyjwj)。
+项目地址：[ink2421665373/astrbot-plugin-yjwj](https://github.com/ink2421665373/astrbot-plugin-yjwj)。
 基于 [as124da1231/astrbot_plugin_naraka](https://github.com/as124da1231/astrbot_plugin_naraka) 修改，保留原作者信息及插件标识 `astrbot_plugin_naraka`，继续使用原有配置和数据目录。
 
 ## 安装与更新
@@ -14,13 +14,13 @@
 从 AstrBot 的「从链接安装」填入本仓库地址：
 
 ```text
-https://github.com/ink2421665373/astrbot-plugin-xxhyjwj
+https://github.com/ink2421665373/astrbot-plugin-yjwj
 ```
 
 需要通过插件市场检查更新时，在「插件源管理」新增自定义源，名称可填「永劫无间战绩查询」，源地址填写：
 
 ```text
-https://raw.githubusercontent.com/ink2421665373/astrbot-plugin-xxhyjwj/main/plugin-market.json
+https://raw.githubusercontent.com/ink2421665373/astrbot-plugin-yjwj/main/plugin-market.json
 ```
 
 切换到这个源，刷新后安装本插件。已经安装本仓库版本的用户，在已安装插件菜单中更换/绑定安装源为此源，再检查更新。只切换市场的源下拉框，不会改变已安装插件绑定的更新来源。
@@ -28,7 +28,7 @@ https://raw.githubusercontent.com/ink2421665373/astrbot-plugin-xxhyjwj/main/plug
 **从旧 ZIP 或原作者仓库迁移：** AstrBot 会校验插件仓库地址，旧包不能直接绑定到新仓库的源。先在 AstrBot 的 `data/plugins/当前插件目录/metadata.yaml` 中，将 `repo` 一行改为：
 
 ```yaml
-repo: "https://github.com/ink2421665373/astrbot-plugin-xxhyjwj"
+repo: "https://github.com/ink2421665373/astrbot-plugin-yjwj"
 ```
 
 保存并重载插件，再在插件菜单中绑定上面的自定义源，最后检查更新。保留原插件目录名、配置及持久化数据。如果 AstrBot 版本没有更换源入口，可将本仓库 ZIP 的插件文件覆盖到原插件目录后重载；要通过市场检查更新，需升级到支持源绑定的 AstrBot 版本。这里只修改更新来源，不需要重新扫码登录。
