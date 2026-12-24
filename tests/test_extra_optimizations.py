@@ -274,6 +274,48 @@ class NicknamePreviewFieldsTests(unittest.TestCase):
         self.assertEqual(len(view._ai_cache), 0)
 
 
+class ObsoleteConfigCleanupTests(unittest.TestCase):
+    def test_removes_obsolete_llm_tool_keys_and_saves_once(self):
+        tree = ast.parse((ROOT / "main.py").read_text(encoding="utf-8-sig"))
+        cls = next(
+            n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "NarakaPlugin"
+        )
+        items = [
+            n
+            for n in cls.body
+            if (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "_OBSOLETE_CONFIG_KEYS" for t in n.targets))
+            or getattr(n, "name", "") == "_cleanup_obsolete_config"
+        ]
+        harness = ast.ClassDef(
+            name="Harness", bases=[], keywords=[], decorator_list=[], body=items
+        )
+        env = dict(logger=SimpleNamespace(info=lambda *a, **k: None, warning=lambda *a, **k: None))
+        exec(compile(ast.fix_missing_locations(ast.Module(body=[harness], type_ignores=[])), "main.py", "exec"), env)
+
+        class FakeConfig(dict):
+            def __init__(self, *a, **kw):
+                super().__init__(*a, **kw)
+                self.save_calls = 0
+
+            def save_config(self):
+                self.save_calls += 1
+
+        obj = env["Harness"]()
+        obj.config = FakeConfig(
+            data_mode="heybox",
+            enable_llm_tools=True,
+            llm_tool_send_image=True,
+            llm_tool_notice_text="hi",
+        )
+        obj._cleanup_obsolete_config()
+        self.assertEqual(dict(obj.config), {"data_mode": "heybox"})
+        self.assertEqual(obj.config.save_calls, 1)
+
+        # No-op when already clean
+        obj._cleanup_obsolete_config()
+        self.assertEqual(obj.config.save_calls, 1)
+
+
 def asynccontextmanager_helper(fn):
     from contextlib import asynccontextmanager
     return asynccontextmanager(fn)

@@ -122,8 +122,14 @@ class SpaceNicknameTests(unittest.IsolatedAsyncioTestCase):
         await self._collect(plugin, '永劫搜索 "Foo Bar"')
         self.assertEqual(plugin.recorded[-1], ("search", "Foo Bar"))
 
+        await self._collect(plugin, "/永劫搜索 Foo  Bar")
+        self.assertEqual(plugin.recorded[-1], ("search", "Foo  Bar"))
+
         await self._collect(plugin, "永劫赛季 Foo Bar")
         self.assertEqual(plugin.recorded[-1], ("stats", ("Foo Bar",)))
+
+        await self._collect(plugin, "/永劫赛季 Foo Bar 双排")
+        self.assertEqual(plugin.recorded[-1], ("stats", ("Foo Bar", "双排")))
 
         await self._collect(plugin, "永劫赛季 Foo Bar 双排")
         self.assertEqual(plugin.recorded[-1], ("stats", ("Foo Bar", "双排")))

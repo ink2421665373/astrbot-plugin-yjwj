@@ -237,6 +237,7 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
         elif old_detail_setting == "仅战绩查询":
             config["enable_detail_query"] = "仅详细查询"
             config.save_config()
+        self._cleanup_obsolete_config()
         self._repair_nickname_template_keys()
         data_dir = Path(StarTools.get_data_dir(PLUGIN))
         data_dir.mkdir(parents=True, exist_ok=True)
@@ -286,6 +287,31 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
         raw = self.config.get("image_crisp", True)
         crisp = str(raw).strip().lower() not in ("false", "0", "no", "off", "")
         poster_image.configure(stroke=1 if crisp else 0, plain_paper=crisp)
+
+    _OBSOLETE_CONFIG_KEYS = (
+        "enable_llm_tools",
+        "llm_tool_allow_unbind",
+        "llm_tool_max_text_chars",
+        "llm_tool_send_image",
+        "llm_tool_strip_foreign_hints",
+        "llm_tool_restore_tools",
+        "llm_tool_start_notice",
+        "llm_tool_notice_text",
+        "llm_tool_notice_fallback",
+    )
+
+    def _cleanup_obsolete_config(self) -> None:
+        """移除已下线自然语言工具的旧配置字段，保持升级后配置文件整洁。"""
+        removed = [key for key in self._OBSOLETE_CONFIG_KEYS if key in self.config]
+        if not removed:
+            return
+        for key in removed:
+            self.config.pop(key, None)
+        try:
+            self.config.save_config()
+            logger.info(f"[naraka] 已清理 {len(removed)} 项废弃配置键")
+        except (AttributeError, TypeError, ValueError, OSError) as exc:
+            logger.warning(f"[naraka] 废弃配置清理落盘失败: {type(exc).__name__}")
 
     def _repair_nickname_template_keys(self) -> None:
         """给早期版本写下的裸昵称行补 ``__template_key``。
@@ -1217,7 +1243,6 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
 
     # ==================== 搜索 ====================
 
-    @filter.command("永劫搜索")
     async def search(self, event: AstrMessageEvent, nickname: str = ""):
         """搜索统一走免登录通道：不带登录信息，未登录也能用。"""
         if not self._allowed_group(event):
@@ -1274,6 +1299,8 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
     async def on_message(self, event: AstrMessageEvent):
         """Use one listener for slash and plain-text queries to avoid duplicates."""
         text = str(event.message_str or "").strip()
+        if text.startswith("/"):
+            text = text[1:].lstrip()
         mode_tokens = {
             "单排", "双排", "三排",
             "天选单排", "天选双排", "天选三排",
@@ -1284,45 +1311,42 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
             "无尽试炼",
             "4", "13", "5", "5000000", "12", "5000001", "6", "7", "5000010",
         }
-        if not text.startswith("/"):
-            search_match = re.fullmatch(r"永劫搜索(?:\s+(.*))?", text, re.S)
-            if search_match is not None:
-                raw_search = (search_match.group(1) or "").strip()
-                quote_search = re.fullmatch(r'(?:"([^"]*)"|\'([^\']*)\')', raw_search, re.S)
-                if quote_search is not None:
-                    raw_search = (quote_search.group(1) if quote_search.group(1) is not None else quote_search.group(2) or "").strip()
-                async for message in self.search(event, raw_search):
-                    yield message
+        search_match = re.fullmatch(r"永劫搜索(?:\s+(.*))?", text, re.S)
+        if search_match is not None:
+            raw_search = (search_match.group(1) or "").strip()
+            quote_search = re.fullmatch(r'(?:"([^"]*)"|\'([^\']*)\')', raw_search, re.S)
+            if quote_search is not None:
+                raw_search = (quote_search.group(1) if quote_search.group(1) is not None else quote_search.group(2) or "").strip()
+            async for message in self.search(event, raw_search):
+                yield message
+            return
+        season_match = re.fullmatch(r"永劫赛季(?:\s+(.*))?", text, re.S)
+        if season_match is not None:
+            if not self._allowed_group(event):
                 return
-            season_match = re.fullmatch(r"永劫赛季(?:\s+(.*))?", text, re.S)
-            if season_match is not None:
-                if not self._allowed_group(event):
+            raw_season = (season_match.group(1) or "").strip()
+            quote_season = re.fullmatch(r'(?:"([^"]*)"|\'([^\']*)\')(?:\s+(.*))?', raw_season, re.S)
+            if quote_season is not None:
+                season_player = (quote_season.group(1) if quote_season.group(1) is not None else quote_season.group(2) or "").strip()
+                season_rest = (quote_season.group(3) or "").split()
+                if len(season_rest) > 2:
+                    yield self._note(event, "用法：永劫赛季 昵称 [模式] [当前/全部/赛季名/列表]")
                     return
-                raw_season = (season_match.group(1) or "").strip()
-                quote_season = re.fullmatch(r'(?:"([^"]*)"|\'([^\']*)\')(?:\s+(.*))?', raw_season, re.S)
-                if quote_season is not None:
-                    season_player = (quote_season.group(1) if quote_season.group(1) is not None else quote_season.group(2) or "").strip()
-                    season_rest = (quote_season.group(3) or "").split()
-                    if len(season_rest) > 2:
-                        yield self._note(event, "用法：永劫赛季 昵称 [模式] [当前/全部/赛季名/列表]")
-                        return
-                    season_args = [season_player, *season_rest] if season_player else []
-                elif not raw_season:
-                    season_args = []
+                season_args = [season_player, *season_rest] if season_player else []
+            elif not raw_season:
+                season_args = []
+            else:
+                three_match = re.fullmatch(r"(.+?)\s+(\S+)\s+(\S+)", raw_season, re.S)
+                two_match = re.fullmatch(r"(.+?)\s+(\S+)", raw_season, re.S)
+                if three_match is not None and re.sub(r"[·・\s_—－-]", "", three_match.group(2)) in mode_tokens:
+                    season_args = [three_match.group(1).strip(), three_match.group(2), three_match.group(3)]
+                elif two_match is not None and re.sub(r"[·・\s_—－-]", "", two_match.group(2)) in mode_tokens:
+                    season_args = [two_match.group(1).strip(), two_match.group(2)]
                 else:
-                    three_match = re.fullmatch(r"(.+?)\s+(\S+)\s+(\S+)", raw_season, re.S)
-                    two_match = re.fullmatch(r"(.+?)\s+(\S+)", raw_season, re.S)
-                    if three_match is not None and re.sub(r"[·・\s_—－-]", "", three_match.group(2)) in mode_tokens:
-                        season_args = [three_match.group(1).strip(), three_match.group(2), three_match.group(3)]
-                    elif two_match is not None and re.sub(r"[·・\s_—－-]", "", two_match.group(2)) in mode_tokens:
-                        season_args = [two_match.group(1).strip(), two_match.group(2)]
-                    else:
-                        season_args = [raw_season]
-                async for message in self.stats(event, *season_args):
-                    yield message
-                return
-        if text.startswith("/"):
-            text = text[1:].lstrip()
+                    season_args = [raw_season]
+            async for message in self.stats(event, *season_args):
+                yield message
+            return
         if text in ("永劫帮助", "战绩帮助"):
             if not self._allowed_group(event):
                 return
@@ -2171,7 +2195,6 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
 
     # ==================== 赛季总览 ====================
 
-    @filter.command("永劫赛季")
     async def stats(self, event: AstrMessageEvent, player: str = "", mode: str = "", season: str = "当前"):
         if not self._allowed_group(event):
             return
