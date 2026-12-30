@@ -1709,9 +1709,15 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
         try:
             public_rows = await self._public_search_rows(session, name, limit=20)
         except (HeyboxError, aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
-            logger.warning(f"[naraka] 免登录搜索失败: {type(exc).__name__}")
-            # A failed request is not a successful empty search.
-            raise
+            logger.warning(f"[naraka] 免登录搜索失败: {type(exc).__name__}: {exc}")
+            if self.logged_in and self._login_search_fallback():
+                logger.info(
+                    f"[naraka] 免登录搜索失败，自动回退到登录态搜索 nickname={name!r}"
+                )
+                public_rows = []
+            else:
+                # A failed request is not a successful empty search.
+                raise
 
         row, ambiguous = pick(public_rows)
         if row is not None:
@@ -1728,7 +1734,7 @@ class NarakaPlugin(AIAnalysisMixin, MappingViewMixin, Star):
                 try:
                     found = await self._search(session, name)
                 except (HeyboxError, aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
-                    logger.warning(f"[naraka] 登录搜索回退失败: {type(exc).__name__}")
+                    logger.warning(f"[naraka] 登录搜索回退失败: {type(exc).__name__}: {exc}")
                     raise
                 if found:
                     logger.info(
